@@ -5,7 +5,6 @@ import { Income, IncomeSchema } from '../income/schemas/income.schema';
 import { LendBorrow, LendBorrowSchema } from '../lend-borrow/schemas/lend-borrow.schema';
 import { ReportsService } from './reports.service';
 import { ReportsController } from './reports.controller';
-import { NotificationsModule } from '../../notifications/notifications.module';
 
 @Module({
   imports: [
@@ -14,7 +13,6 @@ import { NotificationsModule } from '../../notifications/notifications.module';
       { name: Income.name, schema: IncomeSchema },
       { name: LendBorrow.name, schema: LendBorrowSchema },
     ]),
-    NotificationsModule,
   ],
   controllers: [ReportsController],
   providers: [ReportsService],

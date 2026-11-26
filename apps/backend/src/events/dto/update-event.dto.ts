@@ -1,6 +1,5 @@
 import { Transform, Type } from 'class-transformer';
 import {
-  IsArray,
   IsBoolean,
   IsDateString,
   IsEnum,
@@ -12,7 +11,7 @@ import {
 } from 'class-validator';
 import { EVENT_CATEGORIES, EVENT_RECURRENCE_FREQS } from '@nestwell/shared-types';
 import type { EventCategory, EventRecurrenceFreq } from '@nestwell/shared-types';
-import { RecurrenceDto, ReminderDto } from './create-event.dto';
+import { RecurrenceDto } from './create-event.dto';
 
 export class UpdateEventDto {
   @IsOptional()
@@ -50,9 +49,4 @@ export class UpdateEventDto {
   @Type(() => RecurrenceDto)
   recurrence?: RecurrenceDto;
 
-  @IsOptional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => ReminderDto)
-  reminders?: ReminderDto[];
 }

@@ -20,25 +20,25 @@ Alternates: **Anchor** (plainer, "stability/trust" metaphor), **Ledgerly** (lean
 
 ## 1. Overview
 
-**Problem:** Passwords, calendar/reminders, and personal finance (expenses, income, EMIs, money lent/borrowed) currently live in separate tools. Nestwell puts all four under one roof, self-hosted, free, built around how you actually track this stuff.
+**Problem:** Passwords, calendar events, and personal finance (expenses, income, EMIs, money lent/borrowed) currently live in separate tools. Nestwell puts these under one roof, self-hosted, free, built around how you actually track this stuff.
 
 **Goal:** A single self-hosted web app, fully free/open-source, combining:
 
 1. **Password Organization** — a private, encrypted credential vault
-2. **Event Management** — calendar with recurring events and multi-offset reminders
+2. **Event Management** — calendar with recurring events
 3. **Finance Management** — Expense, Income, EMI/Loan, Lend/Borrow — each its own collection, with cross-module reports and charts
-4. **Sprint Tracking** — configurable work sprints, task planning, daily check-ins, reviews, and progress analytics
+4. **Sprint Tracking** — configurable work sprints, task planning, focused daily logs, and progress analytics
 
 **Target user:** you, alone, for now. No multi-user/household layer in this version — removed deliberately to keep the schema and permission logic simple; can be reintroduced later (see §9 — it's a small addition then, not a "free" one, since the field no longer exists in the schema today).
 
-**Success criteria for the 2-day build:** you can, end-to-end, in a browser: log in, store and retrieve a real password, create a recurring event and receive a reminder via Web Push or WhatsApp, log an expense/income and see a monthly total, add an EMI and see its installment schedule, create a party and track a lend/borrow balance with them.
+**Success criteria:** you can, end-to-end, in a browser: log in, store and retrieve a real password, create a recurring event, log an expense/income and see a monthly total, add an EMI and see its installment schedule, create a party and track a lend/borrow balance with them.
 
 **Guiding principles for every decision in this PRD:**
 
 - Free/open-source over paid, even at the cost of some manual setup.
 - Each finance sub-module is its own collection — no shared "transaction" abstraction.
 - Single-user only for now — no `householdId`, no sharing logic.
-- Two active notification channels: Web Push and WhatsApp (CallMeBot). No email channel.
+- No outbound notification channels.
 - Fixed enums for Expense category and Income source, not a separate user-editable Category collection.
 - No import/export in this version.
 
@@ -55,7 +55,7 @@ Alternates: **Anchor** (plainer, "stability/trust" metaphor), **Ledgerly** (lean
 3. Backend `.env` filled in (Mongo URI, JWT secrets, Redis URL).
 4. Auth module: register/login/JWT/refresh. Test with curl/Postman before moving on.
 
-**Afternoon (core data + APIs, ~4–5 hrs)** 5. Mongoose schemas for all collections (§5). 6. CRUD APIs, module by module, in this order: Vault → Events → Expense → Income → EMI → **Party → Lend-Borrow** (Party must exist before a Lend-Borrow ledger can reference one). 7. EMI installment auto-generation logic on create. 8. Recurring-income (and recurring-expense) generation logic — see §5 for how `recurring` actually works. 9. Lend/Borrow entry + derived-balance logic, and the settle action (see §5 for the reasoning). 10. Generate CallMeBot API key and VAPID keypair — add to `.env`. 11. Notification module scaffold: `web-push.channel.ts` and `whatsapp.channel.ts`.
+**Afternoon (core data + APIs, ~4–5 hrs)** 5. Mongoose schemas for all collections (§5). 6. CRUD APIs, module by module, in this order: Vault → Events → Expense → Income → EMI → **Party → Lend-Borrow** (Party must exist before a Lend-Borrow ledger can reference one). 7. EMI installment auto-generation logic on create. 8. Recurring-income (and recurring-expense) generation logic — see §5 for how `recurring` actually works. 9. Lend/Borrow entry + derived-balance logic, and the settle action (see §5 for the reasoning).
 
 **End of Day 1 checkpoint:** every module has working CRUD via API calls, auth is solid, schemas are final.
 
@@ -69,7 +69,7 @@ Alternates: **Anchor** (plainer, "stability/trust" metaphor), **Ledgerly** (lean
 
 **Midday (finance UI, ~2–3 hrs)** 4. Expense + Income screens (category/source dropdowns from the fixed enums, recurring toggle). 5. EMI screen: create loan, view installment schedule, mark-paid action. 6. Party screen: create/list parties. 7. Lend/Borrow screen: per-party ledger, add entry, settle action (full or partial).
 
-**Afternoon (notifications + reports + polish, ~3 hrs)** 8. Wire BullMQ reminder processor to Web Push and CallMeBot for due event/EMI reminders. 9. Basic monthly report + one chart. 10. End-to-end smoke test against the success criteria in §1. 11. Deploy: backend → Render/Fly.io, frontend → Vercel/Netlify.
+**Afternoon (reports + polish, ~3 hrs)** 8. Basic monthly report + one chart. 9. End-to-end smoke test against the success criteria in §1. 10. Deploy: backend → Render/Fly.io, frontend → Vercel/Netlify.
 
 ### Explicitly deferred past Day 2
 
@@ -89,13 +89,12 @@ Alternates: **Anchor** (plainer, "stability/trust" metaphor), **Ledgerly** (lean
 | Backend framework   | NestJS + TypeScript                                                                          |
 | Database            | MongoDB (Docker, single-node replica set for transaction support)                            |
 | ODM                 | Mongoose (`@nestjs/mongoose`)                                                                |
-| Cache / queue       | Redis + BullMQ (scheduled reminders, recurring-income generation)                            |
+| Cache / queue       | Redis + BullMQ (recurring-income generation)                                                |
 | Auth                | Passport.js + JWT + bcrypt/argon2 (self-rolled)                                              |
 | Frontend framework  | React + Vite                                                                                 |
 | Styling / UI        | Tailwind CSS + shadcn/ui                                                                     |
 | Charts              | Recharts                                                                                     |
 | Vault encryption    | Web Crypto API (AES-GCM, client-side) + Argon2 key derivation                                |
-| Notifications       | Web Push (VAPID) · WhatsApp via CallMeBot — no email channel                                 |
 | Dev environment     | Docker Compose (mongo, redis) + pnpm dev scripts                                             |
 | Hosting (free tier) | Backend: Render/Fly.io. Frontend: Vercel/Netlify. DB: self-hosted Docker or MongoDB Atlas M0 |
 
@@ -132,12 +131,6 @@ nestwell/
 │   │   │   │   ├── party/
 │   │   │   │   ├── lend-borrow/
 │   │   │   │   └── reports/
-│   │   │   ├── notification/
-│   │   │   │   └── channels/
-│   │   │   │       ├── web-push.channel.ts
-│   │   │   │       └── whatsapp.channel.ts
-│   │   │   └── scheduler/
-│   │   │       └── reminder.processor.ts
 │   │   ├── .env
 │   │   └── package.json
 │   └── frontend/
@@ -172,9 +165,10 @@ Sprint data is scoped to the authenticated user. The Sprint workspace includes:
 
 - A sprint setup flow for the start date, duration, rest days, and optional starter tasks; active sprints can be extended without clearing their history.
 - Task planning with status, priority, scheduled date, estimated hours, notes, search and filters, repeat scheduling, and bulk deletion.
-- A daily review for completed work, blockers, sleep, focus time, spending notes, and outstanding follow-ups, with up to three priorities recorded for the next day; detailed expense analysis remains in weekly Finance reviews.
-- Weekly and final reviews, including week-level progress summaries.
+- A focused daily log containing only focus hours, sleep duration, and notes. Legacy fields remain stored for compatibility with existing records.
 - Overview and analytics for progress, completed hours, active days, streaks, and daily completion across today, week, weekend, month, or the full sprint.
+
+The Finance dashboard summarizes income, expenses, monthly and yearly balances, and all-time lending/borrowing balances. Each person's current net balance can have one due date; repayments remain append-only and support partial settlement.
 
 Sprint setup and data are available from the categorized **Overview → Sprint** navigation. The SprintTracker demo/reset commands are intentionally not part of Nestwell because they would be unsafe for account data.
 
@@ -211,7 +205,6 @@ No `householdId` in this version — every document belongs to exactly one `user
   title, description, location,
   startAt, endAt, allDay: bool,
   recurrence: { freq: 'none'|'daily'|'weekly'|'monthly'|'yearly', interval, until },
-  reminders: [ { offsetMinutes } ],
   createdAt
 }
 ```
@@ -402,9 +395,6 @@ JWT_SECRET=
 JWT_REFRESH_SECRET=
 VAULT_ENCRYPTION_KEY=
 REDIS_URL=
-CALLMEBOT_API_KEY=
-WEB_PUSH_VAPID_PUBLIC=
-WEB_PUSH_VAPID_PRIVATE=
 ```
 
 ### Prod deployment (free tier)
@@ -420,7 +410,6 @@ WEB_PUSH_VAPID_PRIVATE=
 
 - **Security:** Vault passwords encrypted client-side (AES-GCM); server stores ciphertext only. JWT auth on all endpoints. Passwords hashed with bcrypt/argon2.
 - **Currency:** INR only for now; every finance record has a `currency` field defaulting to `INR`.
-- **Notifications:** Web Push and WhatsApp (CallMeBot) — no email.
 - **Multi-user:** deliberately out of scope in this version — no `householdId`, no sharing. Reintroducing it later is a contained addition (schema field + query-level access checks), not a rewrite, but not free either.
 
 ---

@@ -1,4 +1,4 @@
-import { IsDateString, IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString, Min } from 'class-validator';
+import { IsDateString, IsEnum, IsNumber, IsOptional, IsString, Min } from 'class-validator';
 import { LEND_BORROW_TYPES } from '@nestwell/shared-types';
 import type { LendBorrowType } from '@nestwell/shared-types';
 

@@ -13,7 +13,6 @@ import {
   Calendar as CalendarIcon,
   Plus,
   MapPin,
-  Bell,
   Trash2,
   Edit2,
   ChevronLeft,
@@ -22,10 +21,6 @@ import {
   Repeat,
   RepeatOff,
 } from 'lucide-react';
-
-interface EventReminder {
-  offsetMinutes: number;
-}
 
 interface EventItem {
   _id: string;
@@ -41,7 +36,6 @@ interface EventItem {
     interval: number;
     until?: string;
   };
-  reminders: EventReminder[];
   createdAt: string;
 }
 
@@ -116,10 +110,8 @@ export const EventsScreen: React.FC = () => {
   const [startDate, setStartDate] = useState(todayDateOnly());
   const [endDate, setEndDate] = useState('');
   const [freq, setFreq] = useState<EventRecurrenceFreq>('NONE');
-  const [selectedOffsets, setSelectedOffsets] = useState<number[]>([1440]); // Default 1 day before
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
 
   const fetchEvents = async () => {
     setLoading(true);
@@ -148,7 +140,6 @@ export const EventsScreen: React.FC = () => {
       setStartDate(toDateOnly(event.startAt) || todayDateOnly());
       setEndDate(toDateOnly(event.endAt));
       setFreq(event.recurrence?.freq || 'NONE');
-      setSelectedOffsets(event.reminders?.map((r) => r.offsetMinutes) || [1440]);
     } else {
       setEditingEvent(null);
       setTitle('');
@@ -158,7 +149,6 @@ export const EventsScreen: React.FC = () => {
       setStartDate(todayDateOnly());
       setEndDate('');
       setFreq('NONE');
-      setSelectedOffsets([1440]);
     }
     setIsModalOpen(true);
   };
@@ -187,7 +177,6 @@ export const EventsScreen: React.FC = () => {
       endAt: endDate ? toIsoUtcDate(endDate) : null,
       allDay: true,
       recurrence: { freq, interval: 1 },
-      reminders: selectedOffsets.map((offsetMinutes) => ({ offsetMinutes })),
     };
 
     try {
@@ -229,20 +218,6 @@ export const EventsScreen: React.FC = () => {
     }
   };
 
-  const toggleOffset = (offset: number) => {
-    if (selectedOffsets.includes(offset)) {
-      setSelectedOffsets(selectedOffsets.filter((o) => o !== offset));
-    } else {
-      setSelectedOffsets([...selectedOffsets, offset].sort((a, b) => a - b));
-    }
-  };
-
-  const formatOffsetLabel = (mins: number) => {
-    if (mins === 0) return 'On event day';
-    if (mins < 1440) return `${Math.round(mins / 60)} hrs before`;
-    return `${Math.round(mins / 1440)} day(s) before`;
-  };
-
   const yearsRange = useMemo(() => {
     const currYear = new Date().getFullYear();
     const list = [];
@@ -266,7 +241,7 @@ export const EventsScreen: React.FC = () => {
             Events & Calendar
           </h2>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Date-based recurring schedules, milestone dates & multi-channel reminder alerts
+            Date-based recurring schedules and milestone dates
           </p>
         </div>
 
@@ -304,37 +279,6 @@ export const EventsScreen: React.FC = () => {
         </div>
       </div>
 
-      <AnimatePresence>
-        {feedback && (
-          <motion.div
-            initial={{ opacity: 0, y: -12, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -10, scale: 0.95 }}
-            transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-            className="fixed bottom-4 left-4 right-4 z-50 flex items-start gap-3.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl shadow-indigo-500/10 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900 sm:bottom-6 sm:left-auto sm:right-6 sm:max-w-md"
-          >
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
-              <Bell className="w-4 h-4" />
-            </div>
-            <div className="flex-1 pr-2">
-              <div className="flex items-center gap-2 mb-0.5">
-                <span className="text-xs font-bold text-slate-900 dark:text-white">Alert Dispatch Success</span>
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
-                  Triggered
-                </span>
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">{feedback}</p>
-            </div>
-            <button
-              onClick={() => setFeedback(null)}
-              className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors p-1"
-            >
-              ✕
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
       {loading ? (
         <div className="py-20 text-center text-slate-400 flex flex-col items-center justify-center gap-2">
           <Loader2 className="w-6 h-6 animate-spin text-indigo-500" />
@@ -345,7 +289,7 @@ export const EventsScreen: React.FC = () => {
           <CalendarIcon className="w-8 h-8 mx-auto text-slate-400 mb-2" />
           <p className="font-semibold text-sm text-slate-700 dark:text-slate-300">No events scheduled</p>
           <p className="text-xs text-slate-400 mt-1">
-            Click "+ Schedule Event" to set reminders for birthdays, anniversaries, or subscription renewals.
+            Click "+ Schedule Event" to add birthdays, anniversaries, or subscription renewals.
           </p>
         </div>
       ) : viewMode === 'list' ? (
@@ -405,19 +349,6 @@ export const EventsScreen: React.FC = () => {
                     </p>
                   )}
 
-                  {item.reminders && item.reminders.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 my-3">
-                      {item.reminders.map((r, i) => (
-                        <span
-                          key={i}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
-                        >
-                          <Bell className="w-2.5 h-2.5 text-indigo-500" />
-                          {formatOffsetLabel(r.offsetMinutes)}
-                        </span>
-                      ))}
-                    </div>
-                  )}
                 </div>
 
                 <div className="flex items-center justify-end gap-1.5 pt-3 border-t border-slate-100 dark:border-slate-800/80">
@@ -672,36 +603,6 @@ export const EventsScreen: React.FC = () => {
                       { value: 'YEARLY', label: 'Yearly' },
                     ]}
                   />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
-                    Reminder Alerts
-                  </label>
-                  <div className="flex flex-wrap gap-2">
-                    {[
-                      { mins: 0, label: 'On day' },
-                      { mins: 1440, label: '1 day before' },
-                      { mins: 2880, label: '2 days before' },
-                      { mins: 10080, label: '1 week before' },
-                    ].map((opt) => {
-                      const isSelected = selectedOffsets.includes(opt.mins);
-                      return (
-                        <button
-                          type="button"
-                          key={opt.mins}
-                          onClick={() => toggleOffset(opt.mins)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                            isSelected
-                              ? 'bg-indigo-600 text-white shadow-sm'
-                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      );
-                    })}
-                  </div>
                 </div>
 
                 <FormTextarea

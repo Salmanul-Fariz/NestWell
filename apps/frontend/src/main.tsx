@@ -6,11 +6,23 @@ createRoot(document.getElementById('root')!).render(
   <App />
 )
 
-// Registered up front so an already-granted push subscription keeps working after reload.
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch((err) => {
-      console.error('Service worker registration failed', err)
-    })
+  void navigator.serviceWorker.getRegistrations().then(async (registrations) => {
+    const appWorkerUrl = new URL('/sw.js', window.location.origin).href
+    const appRegistrations = registrations.filter((registration) =>
+      [registration.active, registration.waiting, registration.installing].some(
+        (worker) => worker?.scriptURL === appWorkerUrl,
+      ),
+    )
+
+    await Promise.all(
+      appRegistrations.map(async (registration) => {
+        const subscription = await registration.pushManager.getSubscription()
+        if (subscription) await subscription.unsubscribe()
+        await registration.unregister()
+      }),
+    )
+  }).catch((error) => {
+    console.error('Failed to remove the legacy notification service worker', error)
   })
 }

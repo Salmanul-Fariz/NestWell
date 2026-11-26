@@ -5,7 +5,6 @@ import { Expense, ExpenseDocument } from '../expense/schemas/expense.schema';
 import { Income, IncomeDocument } from '../income/schemas/income.schema';
 import { LendBorrow, LendBorrowDocument } from '../lend-borrow/schemas/lend-borrow.schema';
 import { utcMonthRange, utcYearRange } from '../../common/utils/date-range';
-import { NotificationsService } from '../../notifications/notifications.service';
 
 type DateRange = { start: Date; end: Date };
 
@@ -29,7 +28,6 @@ export class ReportsService {
     private readonly incomeModel: Model<IncomeDocument>,
     @InjectModel(LendBorrow.name)
     private readonly lendBorrowModel: Model<LendBorrowDocument>,
-    private readonly notificationsService: NotificationsService,
   ) {}
 
   private weekOfMonthExpr(datePath: string) {
@@ -418,27 +416,4 @@ export class ReportsService {
     };
   }
 
-  async sendMonthlySummaryWhatsapp(userId: string, month: number, year: number) {
-    const data = await this.getMonthlyReport(userId, month, year);
-    const monthNames = [
-      'January', 'February', 'March', 'April', 'May', 'June',
-      'July', 'August', 'September', 'October', 'November', 'December',
-    ];
-    const monthName = monthNames[month - 1] || 'Current Month';
-
-    const fmt = (val: number) =>
-      `${val < 0 ? '-₹' : '₹'}${Math.abs(val).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
-
-    let msg = `📊 *NestWell Financial Overview — ${monthName} ${year}*\n\n`;
-    msg += `📈 *Month Savings:* ${fmt(data.monthSavings)}\n`;
-    msg += `🟢 *Total Income:* ${fmt(data.totalIncome)}\n`;
-    msg += `🔴 *Total Expenses:* ${fmt(data.totalExpense)}\n`;
-    msg += `↔️ *Party cash (month):* ${fmt(data.periodPartyCashFlow)}\n\n`;
-    msg += `👥 *Contacts Standing:*\n`;
-    msg += `• *To Receive (Lent):* ${fmt(data.netLendBalance)}\n`;
-    msg += `• *To Pay (Borrowed):* ${fmt(data.netBorrowBalance)}\n\n`;
-    msg += `_Generated from your NestWell ledger_`;
-
-    return this.notificationsService.sendWhatsapp(userId, msg);
-  }
 }

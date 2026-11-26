@@ -193,30 +193,9 @@ export class UpdateSprintDayLogDto {
   @IsString({ each: true })
   @MaxLength(160, { each: true })
   tomorrowPriorities?: string[];
-}
-
-export class CreateSprintReviewDto {
-  @IsIn(['weekly', 'final'])
-  type: 'weekly' | 'final';
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  week?: number;
 
   @IsOptional()
   @IsString()
   @MaxLength(4000)
-  summary?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(4000)
-  change?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(4000)
-  tests?: string;
+  notes?: string;
 }

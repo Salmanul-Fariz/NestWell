@@ -10,7 +10,6 @@ import { EventsScreen } from './modules/events/EventsScreen';
 import { CashflowScreen } from './modules/finance/CashflowScreen';
 import { LendBorrowScreen } from './modules/finance/LendBorrowScreen';
 import { ReportsScreen } from './modules/finance/ReportsScreen';
-import { SettingsScreen } from './modules/settings/SettingsScreen';
 import { SprintTrackingScreen } from './modules/sprint/SprintTrackingScreen';
 import {
   Loader2,
@@ -20,7 +19,6 @@ import {
   DollarSign,
   Users,
   PieChart,
-  Bell,
   Sun,
   Moon,
   Laptop,
@@ -31,7 +29,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
-type AppTab = 'reports' | 'sprint' | 'cashflow' | 'lend' | 'vault' | 'events' | 'settings';
+type AppTab = 'reports' | 'sprint' | 'cashflow' | 'lend' | 'vault' | 'events';
 
 const navigationGroups: Array<{
   label: string;
@@ -57,10 +55,6 @@ const navigationGroups: Array<{
       { id: 'vault', path: '/vault', label: 'Vault', icon: KeyRound },
       { id: 'events', path: '/events', label: 'Events', icon: Calendar },
     ],
-  },
-  {
-    label: 'Settings',
-    items: [{ id: 'settings', path: '/notifications', label: 'Notifications', icon: Bell }],
   },
 ];
 const navigationTabs = navigationGroups.flatMap((group) => group.items);
@@ -405,18 +399,6 @@ const DashboardShell: React.FC = () => {
               transition={{ duration: 0.2 }}
             >
               <EventsScreen />
-            </motion.div>
-          )}
-
-          {activeTab === 'settings' && (
-            <motion.div
-              key="settings"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2 }}
-            >
-              <SettingsScreen />
             </motion.div>
           )}
 

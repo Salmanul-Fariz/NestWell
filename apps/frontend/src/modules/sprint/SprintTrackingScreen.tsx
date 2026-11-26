@@ -24,7 +24,7 @@ import { DatePicker, FormInput, FormSelect, FormTextarea } from '../../component
 
 type TaskStatus = 'todo' | 'doing' | 'done';
 type TaskPriority = 'high' | 'medium' | 'low';
-type SprintSection = 'overview' | 'tasks' | 'analytics' | 'log' | 'reviews' | 'setup';
+type SprintSection = 'overview' | 'tasks' | 'analytics' | 'log' | 'setup';
 type AnalyticsPeriod = 'day' | 'week' | 'weekend' | 'month' | 'sprint';
 
 interface SprintTask {
@@ -44,13 +44,7 @@ interface SprintDayLog {
   isWeekend: boolean;
   sleepHours?: number | null;
   focusHours?: number | null;
-  focusVision?: string;
-  accomplishments: string;
-  obstacles: string;
-  spendingAmount?: number | null;
-  spendingNotes?: string;
-  followUps?: string;
-  tomorrowPriorities?: string[];
+  notes: string;
   score: number;
   taskCounts: { total: number; done: number; doing: number; todo: number };
 }
@@ -59,16 +53,6 @@ interface SprintSettings {
   startDate: string;
   totalDays: number;
   weekendDays: number[];
-}
-
-interface SprintReview {
-  _id: string;
-  type: 'weekly' | 'final';
-  week?: number;
-  summary: string;
-  change: string;
-  tests: string;
-  createdAt: string;
 }
 
 interface SprintStats {
@@ -82,7 +66,7 @@ interface SprintStats {
   avgScore: number;
   streak: number;
   dailyScore: number;
-  dailyLog: Pick<SprintDayLog, 'day' | 'date' | 'isWeekend' | 'sleepHours' | 'focusHours' | 'focusVision' | 'accomplishments' | 'obstacles' | 'spendingAmount' | 'spendingNotes' | 'followUps' | 'tomorrowPriorities'> | null;
+  dailyLog: Pick<SprintDayLog, 'day' | 'date' | 'isWeekend' | 'sleepHours' | 'focusHours' | 'notes'> | null;
   todayTasks: SprintTask[];
   upcoming: SprintTask[];
   sprintEndDate: string;
@@ -117,16 +101,6 @@ interface AnalyticsData {
   };
 }
 
-interface WeekStats {
-  week: number;
-  avgScore: number;
-  hours: number;
-  tasksDone: number;
-  sleepAvg: number | null;
-  focusAvg: number | null;
-  daily: Array<{ day: number; date: string; score: number; hours: number; total: number; done: number }>;
-}
-
 interface TaskForm {
   _id?: string;
   title: string;
@@ -145,21 +119,11 @@ type BulkTaskField = 'title' | 'status' | 'priority' | 'deadline' | 'hours' | 'n
 
 type BulkTaskFields = Record<BulkTaskField, boolean>;
 
-interface ReviewForm {
-  _id?: string;
-  type: 'weekly' | 'final';
-  week: number;
-  summary: string;
-  change: string;
-  tests: string;
-}
-
 const sections: Array<{ id: SprintSection; label: string; icon: React.ElementType }> = [
   { id: 'overview', label: 'Overview', icon: Target },
   { id: 'tasks', label: 'Tasks', icon: Check },
   { id: 'analytics', label: 'Analytics', icon: BarChart3 },
   { id: 'log', label: 'Daily log', icon: CalendarDays },
-  { id: 'reviews', label: 'Reviews', icon: Activity },
   { id: 'setup', label: 'Sprint settings', icon: CalendarDays },
 ];
 const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -207,13 +171,6 @@ const taskEditForm = (task: SprintTask): TaskForm => ({
   hours: task.hours,
   notes: task.notes,
 });
-const reviewBlank = (week: number): ReviewForm => ({
-  type: 'weekly',
-  week,
-  summary: '',
-  change: '',
-  tests: '',
-});
 const formatDay = (date: string) =>
   new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
     .format(new Date(`${date}T00:00:00.000Z`));
@@ -232,9 +189,7 @@ export const SprintTrackingScreen: React.FC = () => {
   const [stats, setStats] = useState<SprintStats | null>(null);
   const [tasks, setTasks] = useState<SprintTask[]>([]);
   const [logs, setLogs] = useState<SprintDayLog[]>([]);
-  const [reviews, setReviews] = useState<SprintReview[]>([]);
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
-  const [reviewWeekStats, setReviewWeekStats] = useState<WeekStats | null>(null);
   const [period, setPeriod] = useState<AnalyticsPeriod>('week');
   const [analyticsWeek, setAnalyticsWeek] = useState<number | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
@@ -253,10 +208,9 @@ export const SprintTrackingScreen: React.FC = () => {
     notes: false,
   });
   const [viewingTask, setViewingTask] = useState<SprintTask | null>(null);
-  const [taskLayout, setTaskLayout] = useState<'board' | 'list'>('list');
+  const [taskLayout, setTaskLayout] = useState<'board' | 'list'>('board');
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [dropTargetStatus, setDropTargetStatus] = useState<TaskStatus | null>(null);
-  const [reviewForm, setReviewForm] = useState<ReviewForm | null>(null);
   const [selectedLog, setSelectedLog] = useState<SprintDayLog | null>(null);
   const [taskSearch, setTaskSearch] = useState('');
   const [taskStatusFilter, setTaskStatusFilter] = useState('');
@@ -270,10 +224,6 @@ export const SprintTrackingScreen: React.FC = () => {
   const [setupWeekends, setSetupWeekends] = useState<number[]>([5, 6]);
   const [starterTasks, setStarterTasks] = useState('');
   const [extendDays, setExtendDays] = useState(15);
-  const reviewWeek = reviewForm?.type === 'weekly' ? reviewForm.week : null;
-  const displayedReviewWeekStats =
-    reviewWeek != null && reviewWeekStats?.week === reviewWeek ? reviewWeekStats : null;
-
   const load = useCallback(async () => {
     try {
       const settingsResponse = await api.get<SprintSettings | null>('/sprint/settings');
@@ -284,20 +234,17 @@ export const SprintTrackingScreen: React.FC = () => {
         setStats(null);
         setTasks([]);
         setLogs([]);
-        setReviews([]);
         return;
       }
       setStartDateDraft((current) => current || settingsResponse.data!.startDate);
-      const [statsResponse, tasksResponse, logsResponse, reviewsResponse] = await Promise.all([
+      const [statsResponse, tasksResponse, logsResponse] = await Promise.all([
         api.get<SprintStats>('/sprint/stats'),
         api.get<SprintTask[]>('/sprint/tasks'),
         api.get<SprintDayLog[]>('/sprint/logs'),
-        api.get<SprintReview[]>('/sprint/reviews'),
       ]);
       setStats(statsResponse.data);
       setTasks(tasksResponse.data);
       setLogs(logsResponse.data);
-      setReviews(reviewsResponse.data);
     } catch (requestError) {
       const message = apiErrorMessage(requestError, 'Could not load sprint data.');
       setError(message);
@@ -353,23 +300,6 @@ export const SprintTrackingScreen: React.FC = () => {
     };
   }, [period, section, selectedAnalyticsWeek, settings, toast]);
 
-  useEffect(() => {
-    if (reviewWeek == null) return;
-    let cancelled = false;
-    api.get<WeekStats>(`/sprint/stats/week/${reviewWeek}`)
-      .then((response) => {
-        if (!cancelled) setReviewWeekStats(response.data);
-      })
-      .catch((requestError: unknown) => {
-        if (!cancelled) {
-          toast.error(apiErrorMessage(requestError, 'Could not load weekly review statistics.'));
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [reviewWeek, toast]);
-
   const filteredTasks = useMemo(() => tasks.filter((task) => {
     const matchesSearch = task.title.toLowerCase().includes(taskSearch.toLowerCase());
     return matchesSearch &&
@@ -384,29 +314,6 @@ export const SprintTrackingScreen: React.FC = () => {
   const bestHoursDay = analytics?.days
     .filter((day) => day.hours > 0)
     .sort((left, right) => right.hours - left.hours)[0];
-  const loggedDays = logs.filter(
-    (log) =>
-      log.accomplishments ||
-      log.obstacles ||
-      log.focusVision ||
-      log.sleepHours != null ||
-      log.focusHours != null ||
-      log.spendingAmount != null ||
-      log.spendingNotes ||
-      log.followUps ||
-      log.tomorrowPriorities?.some((priority) => priority.trim()) ||
-      log.taskCounts.total > 0,
-  ).length;
-  const countableLogs = logs.filter(
-    (log) => log.taskCounts.total > 0 && !(log.isWeekend && log.score === 0),
-  );
-  const logAverage = countableLogs.length
-    ? Math.round(countableLogs.reduce((sum, log) => sum + log.score, 0) / countableLogs.length)
-    : 0;
-  const logTasksDone = logs.reduce((sum, log) => sum + log.taskCounts.done, 0);
-  const selectedDayTasks = selectedLog
-    ? tasks.filter((task) => task.deadline === selectedLog.date)
-    : [];
   const currentViewedTask = viewingTask
     ? tasks.find((task) => task._id === viewingTask._id) ?? viewingTask
     : null;
@@ -476,7 +383,7 @@ export const SprintTrackingScreen: React.FC = () => {
   };
 
   const startNewSprint = async () => {
-    if (!window.confirm('Start a new sprint? This permanently removes the current sprint’s tasks, daily logs, and reviews.')) {
+    if (!window.confirm('Start a new sprint? This permanently removes the current sprint’s tasks and daily logs.')) {
       return;
     }
     const complete = await request(
@@ -689,45 +596,11 @@ export const SprintTrackingScreen: React.FC = () => {
       () => api.put(`/sprint/logs/${selectedLog.day}`, {
         sleepHours: selectedLog.sleepHours,
         focusHours: selectedLog.focusHours,
-        focusVision: selectedLog.focusVision,
-        accomplishments: selectedLog.accomplishments,
-        obstacles: selectedLog.obstacles,
-        spendingAmount: selectedLog.spendingAmount ?? null,
-        spendingNotes: selectedLog.spendingNotes ?? '',
-        followUps: selectedLog.followUps ?? '',
-        tomorrowPriorities: (selectedLog.tomorrowPriorities ?? [])
-          .map((priority) => priority.trim())
-          .filter(Boolean)
-          .slice(0, 3),
+        notes: selectedLog.notes,
       }),
       `Day ${selectedLog.day} saved.`,
     );
     if (complete) setSelectedLog(null);
-  };
-
-  const saveReview = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!reviewForm) return;
-    const { _id, type, week, summary, change, tests } = reviewForm;
-    const body = type === 'weekly'
-      ? { type, week, summary, change, tests }
-      : { type, summary, change, tests };
-    const complete = await request(
-      () => _id
-        ? api.put(`/sprint/reviews/${_id}`, body)
-        : api.post('/sprint/reviews', body),
-      _id ? 'Review updated.' : 'Review saved.',
-    );
-    if (complete) setReviewForm(null);
-  };
-
-  const deleteReview = async () => {
-    if (!reviewForm?._id || !window.confirm('Delete this review?')) return;
-    const complete = await request(
-      () => api.delete(`/sprint/reviews/${reviewForm._id}`),
-      'Review deleted.',
-    );
-    if (complete) setReviewForm(null);
   };
 
   if (loading && !settings && !error) {
@@ -984,15 +857,11 @@ export const SprintTrackingScreen: React.FC = () => {
               <div className="grid gap-5 lg:grid-cols-2">
                 <section className={panelClass}>
                   <div className="mb-3 flex items-center justify-between">
-                    <div><h3 className="font-semibold text-slate-900 dark:text-white">Daily review</h3><p className="mt-1 text-xs text-slate-500">{stats.dailyLog ? `Day ${stats.dailyLog.day}` : 'Review progress and prepare for tomorrow.'}</p></div>
-                    <button type="button" className={secondaryButtonClass} onClick={() => { const log = logs.find((item) => item.date === stats.today); if (log) setSelectedLog(log); else setSection('log'); }}>Open review</button>
+                    <div><h3 className="font-semibold text-slate-900 dark:text-white">Today’s daily log</h3><p className="mt-1 text-xs text-slate-500">{stats.dailyLog ? `Day ${stats.dailyLog.day}` : 'Track focus hours, sleep, and notes.'}</p></div>
+                    <button type="button" className={secondaryButtonClass} onClick={() => { const log = logs.find((item) => item.date === stats.today); if (log) setSelectedLog(log); else setSection('log'); }}>Open log</button>
                   </div>
-                  {stats.dailyLog?.focusVision && <div className="mb-3 rounded-xl border border-indigo-100 bg-indigo-50/70 p-3 dark:border-indigo-500/20 dark:bg-indigo-500/10"><p className="text-[10px] font-bold uppercase tracking-wide text-indigo-600 dark:text-indigo-300">Today’s focus / vision</p><p className="mt-1 whitespace-pre-wrap text-sm text-slate-700 dark:text-slate-200">{stats.dailyLog.focusVision}</p></div>}
-                  <p className="min-h-10 text-sm text-slate-600 dark:text-slate-300">{stats.dailyLog?.accomplishments || 'Record completed work, blockers, spending, and follow-ups.'}</p>
-                  {stats.dailyLog?.tomorrowPriorities?.some((priority) => priority.trim()) && <div className="mt-3"><p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Tomorrow’s priorities</p><ol className="mt-1 list-inside list-decimal space-y-1 text-sm text-slate-700 dark:text-slate-300">{stats.dailyLog.tomorrowPriorities.filter((priority) => priority.trim()).map((priority, index) => <li key={`${index}-${priority}`}>{priority}</li>)}</ol></div>}
-                  <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-100 pt-3 text-xs dark:border-slate-800"><span><b className="text-slate-800 dark:text-slate-100">{stats.dailyLog?.sleepHours ?? '–'}h</b><span className="ml-1 text-slate-500">sleep</span></span><span><b className="text-slate-800 dark:text-slate-100">{stats.dailyLog?.focusHours ?? '–'}h</b><span className="ml-1 text-slate-500">focus</span></span><span><b className="text-slate-800 dark:text-slate-100">{stats.dailyScore}%</b><span className="ml-1 text-slate-500">tasks done</span></span>{stats.dailyLog?.spendingAmount != null && <span><b className="text-slate-800 dark:text-slate-100">{stats.dailyLog.spendingAmount}</b><span className="ml-1 text-slate-500">spent today</span></span>}</div>
-                  {stats.dailyLog?.spendingNotes && <p className="mt-2 text-xs text-slate-500"><span className="font-semibold text-slate-700 dark:text-slate-300">Spending notes: </span>{stats.dailyLog.spendingNotes}</p>}
-                  {stats.dailyLog?.followUps && <p className="mt-3 text-xs text-slate-500"><span className="font-semibold text-slate-700 dark:text-slate-300">Follow-ups: </span>{stats.dailyLog.followUps}</p>}
+                  <p className="min-h-10 whitespace-pre-wrap text-sm text-slate-600 dark:text-slate-300">{stats.dailyLog?.notes || 'Add a short note about today.'}</p>
+                  <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-100 pt-3 text-xs dark:border-slate-800"><span><b className="text-slate-800 dark:text-slate-100">{stats.dailyLog?.sleepHours ?? '–'}h</b><span className="ml-1 text-slate-500">sleep</span></span><span><b className="text-slate-800 dark:text-slate-100">{stats.dailyLog?.focusHours ?? '–'}h</b><span className="ml-1 text-slate-500">focus</span></span></div>
                 </section>
                 <section className={panelClass}><h3 className="font-semibold text-slate-900 dark:text-white">Coming up</h3>{stats.upcoming.length ? <ul className="mt-2 divide-y divide-slate-100 dark:divide-slate-800">{stats.upcoming.map((task) => <li key={task._id} className="flex items-center justify-between gap-3 py-2.5"><span className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">{task.title}</span><span className="shrink-0 text-xs text-slate-500">{formatDay(task.deadline)} · {task.hours}h</span></li>)}</ul> : <p className="mt-3 text-sm text-slate-500">Nothing scheduled ahead. Add a task to plan your next step.</p>}</section>
               </div>
@@ -1149,20 +1018,54 @@ export const SprintTrackingScreen: React.FC = () => {
           )}
 
           {section === 'log' && (
-            <div className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[{ label: 'Days with notes or tasks', value: loggedDays }, { label: 'Average completion', value: `${logAverage}%` }, { label: 'Tasks completed', value: logTasksDone }, { label: 'Days in sprint', value: logs.length }].map((metric) => <article key={metric.label} className={panelClass}><p className="text-xs text-slate-500">{metric.label}</p><p className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">{metric.value}</p></article>)}</div>
             <section className={`${panelClass} space-y-4`}>
-              <div><h2 className="font-semibold text-slate-900 dark:text-white">Daily log</h2><p className="mt-1 text-xs text-slate-500">Click a sprint day to capture what happened, sleep, and focused hours.</p></div>
-              <div className="overflow-x-auto"><table className="w-full min-w-[1160px] text-left text-sm"><thead className="text-xs text-slate-500"><tr><th className="px-3 py-2 font-medium">Day</th><th className="px-3 py-2 font-medium">Completion</th><th className="px-3 py-2 font-medium">Tasks</th><th className="px-3 py-2 font-medium">Sleep</th><th className="px-3 py-2 font-medium">Focus</th><th className="px-3 py-2 font-medium">Spent</th><th className="px-3 py-2 font-medium">Spending notes</th><th className="px-3 py-2 font-medium">Tomorrow’s top 3</th><th className="px-3 py-2 font-medium">Follow-ups</th><th className="px-3 py-2 font-medium">Daily summary</th></tr></thead><tbody>{logs.map((log) => <tr key={log._id} className={`cursor-pointer border-t border-slate-100 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/50 ${log.date === stats?.today ? 'bg-indigo-50/60 dark:bg-indigo-950/20' : ''}`} onClick={() => setSelectedLog({ ...log })}><td className="px-3 py-3"><b>Day {log.day}</b><span className="ml-2 text-xs text-slate-500">{formatDay(log.date)}{log.isWeekend ? ' · Rest' : ''}</span></td><td className="px-3 py-3"><span className="font-medium">{log.score}%</span><div className="mt-1 h-1.5 w-20 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div className="h-full bg-indigo-500" style={{ width: `${log.score}%` }} /></div></td><td className="px-3 py-3 text-slate-500">{log.taskCounts.done}/{log.taskCounts.total}</td><td className="px-3 py-3 text-slate-500">{log.sleepHours ?? '—'}</td><td className="px-3 py-3 text-slate-500">{log.focusHours ?? '—'}</td><td className="px-3 py-3 text-slate-500">{log.spendingAmount ?? '—'}</td><td className="max-w-44 truncate px-3 py-3 text-slate-500">{log.spendingNotes || '—'}</td><td className="max-w-48 truncate px-3 py-3 text-slate-500">{log.tomorrowPriorities?.filter((item) => item.trim()).join(' · ') || '—'}</td><td className="max-w-48 truncate px-3 py-3 text-slate-500">{log.followUps || '—'}</td><td className="max-w-56 truncate px-3 py-3 text-slate-500">{log.accomplishments || '—'}</td></tr>)}</tbody></table></div>
+              <div>
+                <h2 className="font-semibold text-slate-900 dark:text-white">Daily log</h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  Record focus hours, sleep, and a short note for each sprint day.
+                </p>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[560px] text-left text-sm">
+                  <thead className="text-xs text-slate-500">
+                    <tr>
+                      <th className="px-3 py-2 font-medium">Day</th>
+                      <th className="px-3 py-2 font-medium">Focus hours</th>
+                      <th className="px-3 py-2 font-medium">Sleep hours</th>
+                      <th className="px-3 py-2 font-medium">Notes</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {logs.map((log) => (
+                      <tr
+                        key={log._id}
+                        tabIndex={0}
+                        role="button"
+                        aria-label={`Edit daily log for day ${log.day}`}
+                        className={`cursor-pointer border-t border-slate-100 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 dark:border-slate-800 dark:hover:bg-slate-800/50 ${
+                          log.date === stats?.today ? 'bg-indigo-50/60 dark:bg-indigo-950/20' : ''
+                        }`}
+                        onClick={() => setSelectedLog({ ...log })}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            setSelectedLog({ ...log });
+                          }
+                        }}
+                      >
+                        <td className="px-3 py-3">
+                          <b>Day {log.day}</b>
+                          <span className="ml-2 text-xs text-slate-500">{formatDay(log.date)}</span>
+                        </td>
+                        <td className="px-3 py-3 text-slate-500">{log.focusHours ?? '—'}</td>
+                        <td className="px-3 py-3 text-slate-500">{log.sleepHours ?? '—'}</td>
+                        <td className="max-w-72 truncate px-3 py-3 text-slate-500">{log.notes || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </section>
-            </div>
-          )}
-
-          {section === 'reviews' && (
-            <div className="space-y-4">
-              <header className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-semibold text-slate-900 dark:text-white">Sprint reviews</h2><p className="mt-1 text-sm text-slate-500">Reflect on your week or wrap up the full sprint.</p></div><button type="button" className={buttonClass} onClick={() => setReviewForm(reviewBlank(reviews.filter((review) => review.type === 'weekly').length + 1))}><Plus className="h-4 w-4" /> New review</button></header>
-              {reviews.length ? reviews.map((review) => <button type="button" key={review._id} className={`${panelClass} block w-full text-left transition hover:border-indigo-300`} onClick={() => setReviewForm({ ...review, week: review.week ?? 1 })}><span className="text-sm font-semibold text-slate-900 dark:text-white">{review.type === 'weekly' ? `Week ${review.week}` : 'Final sprint review'}</span><span className="ml-2 text-xs text-slate-500">{new Date(review.createdAt).toLocaleDateString()}</span><p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{review.summary || 'Add what went well in this review.'}</p>{review.tests && <p className="mt-2 text-xs text-indigo-600 dark:text-indigo-300">Next step: {review.tests}</p>}</button>) : <div className={`${panelClass} py-10 text-center text-sm text-slate-500`}>No reviews yet. Start with a short weekly reflection.</div>}
-            </div>
           )}
 
           {section === 'setup' && (
@@ -1180,7 +1083,7 @@ export const SprintTrackingScreen: React.FC = () => {
               <div className="mt-5 border-t border-slate-100 pt-4 text-sm dark:border-slate-800"><p><span className="text-slate-500">Start date</span><span className="ml-3 font-medium text-slate-800 dark:text-slate-100">{settings && formatDay(settings.startDate)}</span></p><p className="mt-2"><span className="text-slate-500">Rest days</span><span className="ml-3 font-medium text-slate-800 dark:text-slate-100">{settings?.weekendDays.map((day) => weekdays[day].slice(0, 3)).join(', ') || 'None'}</span></p></div>
               <div className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
                 <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Start over</h3>
-                <p className="mt-1 text-xs text-slate-500">Remove this sprint and its tasks, daily logs, and reviews so you can set up a new sprint.</p>
+                <p className="mt-1 text-xs text-slate-500">Remove this sprint, its tasks, and daily logs to set up a new sprint.</p>
                 <button type="button" className="mt-3 inline-flex items-center gap-2 rounded-xl border border-rose-200 px-3.5 py-2 text-sm font-medium text-rose-600 transition hover:bg-rose-50 disabled:opacity-50 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950/30" onClick={() => void startNewSprint()} disabled={saving}><Trash2 className="h-4 w-4" /> Start a new sprint</button>
               </div>
             </section>
@@ -1341,45 +1244,14 @@ export const SprintTrackingScreen: React.FC = () => {
       {selectedLog && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedLog(null); }}>
           <section role="dialog" aria-modal="true" aria-labelledby="sprint-log-title" className="my-auto max-h-[calc(100dvh-2rem)] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl sm:p-6 dark:border-slate-800 dark:bg-slate-900">
-            <div className="mb-5"><h2 id="sprint-log-title" className="font-semibold text-slate-900 dark:text-white">Day {selectedLog.day} · {formatDay(selectedLog.date)}</h2><p className="mt-1 text-xs text-slate-500">{selectedLog.isWeekend ? 'Rest day' : `${selectedLog.taskCounts.done}/${selectedLog.taskCounts.total} tasks complete`}</p></div>
-            <section className="mb-4 rounded-xl bg-slate-50 p-4 dark:bg-slate-950/60"><h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200">Tasks for this day</h3>{selectedDayTasks.length ? <ul className="mt-2 space-y-2">{selectedDayTasks.map((task) => <li key={task._id} className="flex items-center justify-between gap-3 text-sm"><span className="truncate text-slate-700 dark:text-slate-300">{task.title}<small className="ml-2 text-xs text-slate-400">{task.hours}h estimated</small></span><span className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${task.status === 'done' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' : task.status === 'doing' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300' : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>{statusLabels[task.status]}</span></li>)}</ul> : <p className="mt-2 text-xs text-slate-500">No tasks scheduled.</p>}</section>
+            <div className="mb-5"><h2 id="sprint-log-title" className="font-semibold text-slate-900 dark:text-white">Day {selectedLog.day} · {formatDay(selectedLog.date)}</h2></div>
             <form onSubmit={saveLog} className="space-y-4">
-              <p className="text-sm leading-relaxed text-slate-500">Review today’s progress, capture spending and follow-ups, then choose tomorrow’s three main priorities.</p>
+              <p className="text-sm leading-relaxed text-slate-500">Record your focus hours, sleep duration, and notes for this day.</p>
               <div className="grid gap-3 sm:grid-cols-2">
                 {(['sleepHours', 'focusHours'] as const).map((key) => <FormInput key={key} label={key === 'sleepHours' ? 'Sleep (hours)' : 'Focused hours'} type="number" min="0" max="24" step="0.25" value={selectedLog[key] ?? ''} onChange={(event) => setSelectedLog({ ...selectedLog, [key]: event.target.value === '' ? null : Number(event.target.value) })} />)}
               </div>
-              <FormTextarea label="Daily focus / vision" className="min-h-20 resize-y" maxLength={4000} placeholder="What is the one thing you wanted to focus on today?" value={selectedLog.focusVision ?? ''} onChange={(event) => setSelectedLog({ ...selectedLog, focusVision: event.target.value })} />
-              <FormTextarea label="Completed work" className="min-h-20 resize-y" maxLength={4000} placeholder="What did you complete today?" value={selectedLog.accomplishments} onChange={(event) => setSelectedLog({ ...selectedLog, accomplishments: event.target.value })} />
-              <FormTextarea label="Blockers" className="min-h-20 resize-y" maxLength={4000} placeholder="What got in the way?" value={selectedLog.obstacles} onChange={(event) => setSelectedLog({ ...selectedLog, obstacles: event.target.value })} />
-              <section className="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
-                <div><h3 className="text-sm font-semibold text-slate-900 dark:text-white">Spending</h3><p className="mt-1 text-xs text-slate-500">Record today’s total here; review categories and trends in Finance weekly.</p></div>
-                <FormInput label="Total spent" type="number" min="0" max="1000000000" step="0.01" value={selectedLog.spendingAmount ?? ''} onChange={(event) => setSelectedLog({ ...selectedLog, spendingAmount: event.target.value === '' ? null : Number(event.target.value) })} placeholder="0.00" />
-                <FormTextarea label="Spending notes" className="min-h-16 resize-y" maxLength={2000} placeholder="What did you spend on?" value={selectedLog.spendingNotes ?? ''} onChange={(event) => setSelectedLog({ ...selectedLog, spendingNotes: event.target.value })} />
-              </section>
-              <FormTextarea label="Outstanding follow-ups" className="min-h-20 resize-y" maxLength={2000} placeholder="What still needs attention?" value={selectedLog.followUps ?? ''} onChange={(event) => setSelectedLog({ ...selectedLog, followUps: event.target.value })} />
-              <section className="space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/50 p-3 dark:border-indigo-900/50 dark:bg-indigo-950/20">
-                <div><h3 className="text-sm font-semibold text-slate-900 dark:text-white">Tomorrow’s three main priorities</h3><p className="mt-1 text-xs text-slate-500">Choose up to three; put the most important first.</p></div>
-                {[0, 1, 2].map((index) => <FormInput key={index} label={`Priority ${index + 1}`} maxLength={160} value={selectedLog.tomorrowPriorities?.[index] ?? ''} onChange={(event) => {
-                  const priorities = [...(selectedLog.tomorrowPriorities ?? [])];
-                  priorities[index] = event.target.value;
-                  setSelectedLog({ ...selectedLog, tomorrowPriorities: priorities.slice(0, 3) });
-                }} placeholder={index === 0 ? 'Your most important task' : 'Another important task (optional)'} />)}
-              </section>
-              <div className="flex justify-end gap-2"><button type="button" className={secondaryButtonClass} onClick={() => setSelectedLog(null)}>Cancel</button><button className={buttonClass} disabled={saving}><Save className="h-4 w-4" /> {saving ? 'Saving…' : 'Save review'}</button></div>
-            </form>
-          </section>
-        </div>
-      )}
-
-      {reviewForm && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setReviewForm(null); }}>
-          <section role="dialog" aria-modal="true" aria-labelledby="sprint-review-title" className="my-auto max-h-[calc(100dvh-2rem)] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl sm:p-6 dark:border-slate-800 dark:bg-slate-900">
-            <div className="mb-5"><h2 id="sprint-review-title" className="font-semibold text-slate-900 dark:text-white">{reviewForm._id ? 'Edit review' : 'New review'}</h2><p className="mt-1 text-xs text-slate-500">Look back on progress and choose a next step.</p></div>
-            <form onSubmit={saveReview} className="space-y-4"><div className="grid gap-3 sm:grid-cols-2"><FormSelect label="Review type" value={reviewForm.type} onChange={(value) => setReviewForm({ ...reviewForm, type: value as ReviewForm['type'] })} options={[{ value: 'weekly', label: 'Weekly' }, { value: 'final', label: 'Final sprint review' }]} />{reviewForm.type === 'weekly' && <FormInput label="Week" type="number" min="1" value={reviewForm.week} onChange={(event) => setReviewForm({ ...reviewForm, week: Number(event.target.value) })} />}</div>
-              {reviewForm.type === 'weekly' && <div className="rounded-xl bg-indigo-50 px-4 py-3 text-xs text-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-200">Weekly review covers days {(reviewForm.week - 1) * 7 + 1}–{reviewForm.week * 7}. {displayedReviewWeekStats ? `${displayedReviewWeekStats.avgScore}% average completion · ${displayedReviewWeekStats.hours}h completed · ${displayedReviewWeekStats.tasksDone} tasks done${displayedReviewWeekStats.sleepAvg != null ? ` · ${displayedReviewWeekStats.sleepAvg}h average sleep` : ''}${displayedReviewWeekStats.focusAvg != null ? ` · ${displayedReviewWeekStats.focusAvg}h average focus` : ''}` : 'Weekly progress is unavailable until the sprint API responds.'}</div>}
-              {reviewForm.type === 'weekly' && displayedReviewWeekStats?.daily.length ? <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800"><table className="w-full min-w-[420px] text-left text-xs"><thead className="text-slate-500"><tr><th className="px-3 py-2 font-medium">Day</th><th className="px-3 py-2 font-medium">Completion</th><th className="px-3 py-2 font-medium">Tasks</th><th className="px-3 py-2 font-medium">Hours</th></tr></thead><tbody>{displayedReviewWeekStats.daily.map((day) => <tr key={day.day} className="border-t border-slate-100 dark:border-slate-800"><td className="px-3 py-2">Day {day.day} · {formatDay(day.date)}</td><td className="px-3 py-2">{day.score}%</td><td className="px-3 py-2">{day.done}/{day.total}</td><td className="px-3 py-2">{day.hours}h</td></tr>)}</tbody></table></div> : null}
-              {([['summary', 'What went well?', 'What did you finish or learn?'], ['change', 'What should improve?', 'What made progress harder than it needed to be?'], ['tests', reviewForm.type === 'weekly' ? 'One next step' : 'What will you carry forward?', 'Make the next step small and specific.']] as const).map(([key, label, placeholder]) => <FormTextarea key={key} label={label} className="min-h-24 resize-y" maxLength={4000} placeholder={placeholder} value={reviewForm[key]} onChange={(event) => setReviewForm({ ...reviewForm, [key]: event.target.value })} />)}
-              <div className="flex justify-between gap-2 pt-2">{reviewForm._id ? <button type="button" className="inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30" onClick={() => void deleteReview()}><Trash2 className="h-4 w-4" /> Delete</button> : <span /> }<button className={buttonClass} disabled={saving}><Save className="h-4 w-4" /> Save review</button></div>
+              <FormTextarea label="Notes / description" className="min-h-28 resize-y" maxLength={4000} placeholder="Add a note about this day" value={selectedLog.notes} onChange={(event) => setSelectedLog({ ...selectedLog, notes: event.target.value })} />
+              <div className="flex justify-end gap-2"><button type="button" className={secondaryButtonClass} onClick={() => setSelectedLog(null)}>Cancel</button><button className={buttonClass} disabled={saving}><Save className="h-4 w-4" /> {saving ? 'Saving…' : 'Save log'}</button></div>
             </form>
           </section>
         </div>

@@ -23,14 +23,6 @@ export class EventRecurrence {
 
 export const EventRecurrenceSchema = SchemaFactory.createForClass(EventRecurrence);
 
-@Schema({ _id: false })
-export class EventReminder {
-  @Prop({ type: Number, required: true })
-  offsetMinutes: number;
-}
-
-export const EventReminderSchema = SchemaFactory.createForClass(EventReminder);
-
 @Schema({ timestamps: { createdAt: true, updatedAt: false } })
 export class Event {
   _id: Types.ObjectId;
@@ -66,12 +58,6 @@ export class Event {
 
   @Prop({ type: EventRecurrenceSchema, default: () => ({ freq: 'NONE', interval: 1, until: null }) })
   recurrence: EventRecurrence;
-
-  @Prop({ type: [EventReminderSchema], default: [] })
-  reminders: EventReminder[];
-
-  @Prop({ type: [String], default: [] })
-  notifiedOccurrences: string[]; // stores key like "YYYY-MM-DD_<offsetMinutes>" to avoid duplicate alert sending
 
   createdAt: Date;
 }

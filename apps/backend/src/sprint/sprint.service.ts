@@ -5,9 +5,8 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { CreateSprintReviewDto, CreateSprintTaskDto, SprintSettingsDto, UpdateSprintDayLogDto, UpdateSprintTaskDto } from './dto/sprint.dto';
+import { CreateSprintTaskDto, SprintSettingsDto, UpdateSprintDayLogDto, UpdateSprintTaskDto } from './dto/sprint.dto';
 import { SprintDayLog, SprintDayLogDocument } from './schemas/sprint-day-log.schema';
-import { SprintReview, SprintReviewDocument } from './schemas/sprint-review.schema';
 import { SprintSettings, SprintSettingsDocument } from './schemas/sprint-settings.schema';
 import { SprintTask, SprintTaskDocument } from './schemas/sprint-task.schema';
 
@@ -58,8 +57,6 @@ export class SprintService {
     private readonly taskModel: Model<SprintTaskDocument>,
     @InjectModel(SprintDayLog.name)
     private readonly dayLogModel: Model<SprintDayLogDocument>,
-    @InjectModel(SprintReview.name)
-    private readonly reviewModel: Model<SprintReviewDocument>,
     @InjectModel(SprintSettings.name)
     private readonly settingsModel: Model<SprintSettingsDocument>,
   ) {}
@@ -196,7 +193,6 @@ export class SprintService {
     await Promise.all([
       this.taskModel.deleteMany({ userId: owner }).exec(),
       this.dayLogModel.deleteMany({ userId: owner }).exec(),
-      this.reviewModel.deleteMany({ userId: owner }).exec(),
     ]);
     await this.settingsModel.deleteOne({ userId: owner }).exec();
     return { success: true };
@@ -315,6 +311,7 @@ export class SprintService {
       const done = dayTasks.filter((task) => task.status === 'done').length;
       return {
         ...log.toJSON(),
+        notes: log.accomplishments || '',
         taskCounts: {
           total: dayTasks.length,
           done,
@@ -331,10 +328,14 @@ export class SprintService {
   }
 
   async updateLog(userId: string, day: number, dto: UpdateSprintDayLogDto) {
+    const { notes, ...legacyFields } = dto;
+    const update = notes === undefined
+      ? legacyFields
+      : { ...legacyFields, accomplishments: notes };
     const log = await this.dayLogModel
       .findOneAndUpdate(
         { userId: this.owner(userId), day },
-        { $set: dto },
+        { $set: update },
         { new: true, runValidators: true },
       )
       .exec();
@@ -355,6 +356,7 @@ export class SprintService {
       const done = dayTasks.filter((task) => task.status === 'done').length;
       return {
         ...log.toJSON(),
+        notes: log.accomplishments || '',
         taskCounts: {
           total: dayTasks.length,
           done,
@@ -364,39 +366,6 @@ export class SprintService {
         score: dayTasks.length ? Math.round((done / dayTasks.length) * 100) : 0,
       };
     });
-  }
-
-  async listReviews(userId: string) {
-    return this.reviewModel
-      .find({ userId: this.owner(userId) })
-      .sort({ createdAt: -1 })
-      .exec();
-  }
-
-  async createReview(userId: string, dto: CreateSprintReviewDto) {
-    return this.reviewModel.create({ ...dto, userId: this.owner(userId) });
-  }
-
-  async updateReview(userId: string, id: string, dto: CreateSprintReviewDto) {
-    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid review ID.');
-    const review = await this.reviewModel
-      .findOneAndUpdate(
-        { _id: id, userId: this.owner(userId) },
-        { $set: dto },
-        { new: true, runValidators: true },
-      )
-      .exec();
-    if (!review) throw new NotFoundException('Review not found.');
-    return review;
-  }
-
-  async deleteReview(userId: string, id: string) {
-    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid review ID.');
-    const review = await this.reviewModel
-      .findOneAndDelete({ _id: id, userId: this.owner(userId) })
-      .exec();
-    if (!review) throw new NotFoundException('Review not found.');
-    return { success: true };
   }
 
   private isCountable(log: { taskCounts: { total: number }; isWeekend: boolean; score: number }) {
@@ -447,6 +416,7 @@ export class SprintService {
             date: current.date,
             focusVision: current.focusVision || '',
             accomplishments: current.accomplishments || '',
+            notes: current.accomplishments || '',
             obstacles: current.obstacles || '',
             spendingAmount: current.spendingAmount ?? null,
             spendingNotes: current.spendingNotes || '',
@@ -571,53 +541,6 @@ export class SprintService {
         sleepAvg: mean(logs.map((log) => log.sleepHours)),
         focusAvg: mean(logs.map((log) => log.focusHours)),
       },
-    };
-  }
-
-  async getWeekStats(userId: string, week: number) {
-    if (!Number.isInteger(week) || week < 1 || week > 522) {
-      throw new BadRequestException('Choose a valid sprint week.');
-    }
-    const fromDay = (week - 1) * 7 + 1;
-    const [tasks, logs] = await Promise.all([
-      this.taskModel.find({ userId: this.owner(userId) }).exec(),
-      this.scoredLogs(userId),
-    ]);
-    const weekLogs = logs.filter((log) => log.day >= fromDay && log.day < fromDay + 7);
-    const dates = new Set(weekLogs.map((log) => log.date));
-    const done = tasks.filter((task) => task.status === 'done' && dates.has(task.deadline));
-    const past = weekLogs.filter((log) => log.date <= today() && this.isCountable(log));
-    const average = (key: 'sleepHours' | 'focusHours') => {
-      const values = weekLogs
-        .map((log) => log[key])
-        .filter((value): value is number => typeof value === 'number');
-      return values.length
-        ? +(values.reduce((sum, value) => sum + value, 0) / values.length).toFixed(1)
-        : null;
-    };
-    return {
-      week,
-      days: weekLogs.length,
-      avgScore: past.length
-        ? Math.round(past.reduce((sum, log) => sum + log.score, 0) / past.length)
-        : 0,
-      hours: done.reduce((sum, task) => sum + (task.hours || 0), 0),
-      tasksDone: done.length,
-      sleepAvg: average('sleepHours'),
-      focusAvg: average('focusHours'),
-      daily: weekLogs.map((log) => {
-        const dayTasks = tasks.filter((task) => task.deadline === log.date);
-        return {
-          day: log.day,
-          date: log.date,
-          score: log.score,
-          hours: dayTasks
-            .filter((task) => task.status === 'done')
-            .reduce((sum, task) => sum + (task.hours || 0), 0),
-          total: dayTasks.length,
-          done: dayTasks.filter((task) => task.status === 'done').length,
-        };
-      }),
     };
   }
 

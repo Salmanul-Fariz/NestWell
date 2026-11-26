@@ -13,7 +13,6 @@ import {
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import {
   BulkDeleteSprintTasksDto,
-  CreateSprintReviewDto,
   CreateSprintTaskDto,
   ExtendSprintDto,
   SprintSettingsDto,
@@ -126,36 +125,6 @@ export class SprintController {
     return this.sprintService.updateLog(userId, day, dto);
   }
 
-  @Get('reviews')
-  listReviews(@CurrentUser('userId') userId: string) {
-    return this.sprintService.listReviews(userId);
-  }
-
-  @Post('reviews')
-  createReview(
-    @CurrentUser('userId') userId: string,
-    @Body() dto: CreateSprintReviewDto,
-  ) {
-    return this.sprintService.createReview(userId, dto);
-  }
-
-  @Put('reviews/:id')
-  updateReview(
-    @CurrentUser('userId') userId: string,
-    @Param('id') id: string,
-    @Body() dto: CreateSprintReviewDto,
-  ) {
-    return this.sprintService.updateReview(userId, id, dto);
-  }
-
-  @Delete('reviews/:id')
-  deleteReview(
-    @CurrentUser('userId') userId: string,
-    @Param('id') id: string,
-  ) {
-    return this.sprintService.deleteReview(userId, id);
-  }
-
   @Get('stats')
   getStats(@CurrentUser('userId') userId: string) {
     return this.sprintService.getStats(userId);
@@ -170,11 +139,4 @@ export class SprintController {
     return this.sprintService.getAnalytics(userId, period, week);
   }
 
-  @Get('stats/week/:week')
-  getWeekStats(
-    @CurrentUser('userId') userId: string,
-    @Param('week', ParseIntPipe) week: number,
-  ) {
-    return this.sprintService.getWeekStats(userId, week);
-  }
 }

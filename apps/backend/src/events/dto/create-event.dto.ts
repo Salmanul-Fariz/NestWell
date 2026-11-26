@@ -1,6 +1,5 @@
 import { Transform, Type } from 'class-transformer';
 import {
-  IsArray,
   IsBoolean,
   IsDateString,
   IsEnum,
@@ -30,11 +29,6 @@ export class RecurrenceDto {
   @IsOptional()
   @IsDateString()
   until?: string;
-}
-
-export class ReminderDto {
-  @IsNumber()
-  offsetMinutes: number;
 }
 
 export class CreateEventDto {
@@ -71,9 +65,4 @@ export class CreateEventDto {
   @Type(() => RecurrenceDto)
   recurrence?: RecurrenceDto;
 
-  @IsOptional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => ReminderDto)
-  reminders?: ReminderDto[];
 }

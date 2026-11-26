@@ -121,7 +121,7 @@ export const AuthPage: React.FC = () => {
               <span className="text-indigo-600 dark:text-indigo-400">your digital privacy.</span>
             </h1>
             <p className="text-base sm:text-lg mt-3 max-w-md font-normal leading-relaxed text-slate-600 dark:text-slate-400">
-              Encrypted credentials, multi-schedule calendar reminders, and personal cashflow ledger under your complete control.
+              Encrypted credentials, recurring calendar events, and personal cashflow ledger under your complete control.
             </p>
           </div>
 

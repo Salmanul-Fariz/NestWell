@@ -1,11 +1,12 @@
 import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { LendBorrow, LendBorrowDocument } from './schemas/lend-borrow.schema';
+import { LendBorrow, LendBorrowDocument, LendBorrowEntry } from './schemas/lend-borrow.schema';
 import { Party, PartyDocument } from '../party/schemas/party.schema';
 import { CreateLendBorrowDto } from './dto/create-lend-borrow.dto';
 import { AddEntryDto } from './dto/add-entry.dto';
 import { SettleEntryDto } from './dto/settle-entry.dto';
+import { calculateEntryBalances } from './entry-balance';
 
 @Injectable()
 export class LendBorrowService {
@@ -27,15 +28,16 @@ export class LendBorrowService {
     }, 0);
   }
 
-  async findAll(userId: string): Promise<LendBorrowDocument[]> {
-    return this.lendBorrowModel
+  async findAll(userId: string) {
+    const ledgers = await this.lendBorrowModel
       .find({ userId: new Types.ObjectId(userId) })
       .populate('partyId')
       .sort({ createdAt: -1 })
       .exec();
+    return ledgers.map((ledger) => this.withEntryBalances(ledger));
   }
 
-  async findOne(userId: string, id: string): Promise<LendBorrowDocument> {
+  private async findRecord(userId: string, id: string): Promise<LendBorrowDocument> {
     const record = await this.lendBorrowModel
       .findOne({ _id: new Types.ObjectId(id), userId: new Types.ObjectId(userId) })
       .populate('partyId')
@@ -46,7 +48,23 @@ export class LendBorrowService {
     return record;
   }
 
-  async create(userId: string, dto: CreateLendBorrowDto): Promise<LendBorrowDocument> {
+  async findOne(userId: string, id: string) {
+    return this.withEntryBalances(await this.findRecord(userId, id));
+  }
+
+  private withEntryBalances(ledger: LendBorrowDocument) {
+    const result = ledger.toObject();
+    const remainingByEntry = calculateEntryBalances(result.entries);
+    return {
+      ...result,
+      entries: result.entries.map((entry) => ({
+        ...entry,
+        remainingAmount: remainingByEntry.get(String(entry._id)) ?? 0,
+      })),
+    };
+  }
+
+  async create(userId: string, dto: CreateLendBorrowDto) {
     const party = await this.partyModel.findOne({
       _id: new Types.ObjectId(dto.partyId),
       userId: new Types.ObjectId(userId),
@@ -69,12 +87,12 @@ export class LendBorrowService {
       entries: [],
       balance: 0,
     });
-    return record.save();
+    await record.save();
+    return this.findOne(userId, String(record._id));
   }
 
-  async addEntry(userId: string, id: string, dto: AddEntryDto): Promise<LendBorrowDocument> {
-    const ledger = await this.findOne(userId, id);
-
+  async addEntry(userId: string, id: string, dto: AddEntryDto) {
+    const ledger = await this.findRecord(userId, id);
     const newEntry = {
       _id: new Types.ObjectId(),
       type: dto.type,
@@ -85,14 +103,14 @@ export class LendBorrowService {
       createdAt: new Date(),
     };
 
-    ledger.entries.push(newEntry as any);
+    ledger.entries.push(newEntry);
     ledger.balance = this.calculateBalance(ledger.entries);
-
-    return ledger.save();
+    await ledger.save();
+    return this.findOne(userId, id);
   }
 
-  async settle(userId: string, id: string, dto: SettleEntryDto): Promise<LendBorrowDocument> {
-    const ledger = await this.findOne(userId, id);
+  async settle(userId: string, id: string, dto: SettleEntryDto) {
+    const ledger = await this.findRecord(userId, id);
     const currentBalance = ledger.balance;
 
     if (currentBalance === 0) {
@@ -117,9 +135,9 @@ export class LendBorrowService {
     // Append-only settlement logic:
     // If balance > 0 (they owe you), repayment acts as BORROW to reduce balance.
     // If balance < 0 (you owe them), repayment acts as LEND to increase balance towards 0.
-    const settlementType = currentBalance > 0 ? 'BORROW' : 'LEND';
+    const settlementType: 'BORROW' | 'LEND' = currentBalance > 0 ? 'BORROW' : 'LEND';
 
-    const settlementEntry = {
+    const settlementEntry: LendBorrowEntry = {
       _id: new Types.ObjectId(),
       type: settlementType,
       amount: settleAmount,
@@ -129,9 +147,9 @@ export class LendBorrowService {
       createdAt: new Date(),
     };
 
-    ledger.entries.push(settlementEntry as any);
+    ledger.entries.push(settlementEntry);
     ledger.balance = this.calculateBalance(ledger.entries);
-
-    return ledger.save();
+    await ledger.save();
+    return this.findOne(userId, id);
   }
 }

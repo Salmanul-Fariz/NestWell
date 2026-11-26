@@ -12,9 +12,10 @@ configuration from `apps/backend/.env`, which is ignored by Git.
 3. Copy the **Drivers / Node.js** connection string from Atlas. Replace the user,
    password, and cluster placeholders in `apps/backend/.env`. If the password has
    special characters, URL-encode it.
-4. Copy `apps/backend/.env.example` to `apps/backend/.env` on the production host.
-   Generate independent values for `JWT_SECRET` and `JWT_REFRESH_SECRET`, set your
-   public frontend URL in `CORS_ORIGIN`, and keep `COOKIE_SECURE=true` behind HTTPS.
+4. Create `apps/backend/.env` on the production host with the app's required
+   settings. Generate independent values for `JWT_SECRET` and
+   `JWT_REFRESH_SECRET`, set your public frontend URL in `CORS_ORIGIN`, and keep
+   `COOKIE_SECURE=true` behind HTTPS.
 5. Start or update the stack. `--remove-orphans` removes the old MongoDB
    container from this Compose project after the migration:
 
@@ -31,35 +32,37 @@ MONGO_URI=mongodb+srv://nestwell_app:URL_ENCODED_PASSWORD@cluster0.example.mongo
 Use the `mongodb+srv://` connection string supplied by Atlas; do not retain the
 old Docker-only `replicaSet=rs0` or `directConnection=true` query options.
 
-## Optional notification configuration
+## Removing notification data
 
-### CallMeBot
+The notification feature removal does not delete database data automatically.
+Deploy the updated frontend and backend first so reminder delivery and the
+notification APIs are no longer active. Take an Atlas snapshot before cleaning
+data.
 
-Each user can save their own CallMeBot key in notification settings. That key is
-used first. `CALLMEBOT_API_KEY` is only a server-wide fallback for a user who has
-not saved a personal key; it is not needed if every user supplies their own key.
-Leave it empty in `apps/backend/.env` to require per-user keys and disable the
-fallback.
-
-### Web Push VAPID keys
-
-Generate one VAPID key pair on a trusted machine from the project root:
+Run the cleanup command once without arguments to inspect the target database
+and counts. It only deletes notification settings/subscriptions and unsets the
+`reminders` and `notifiedOccurrences` fields on events; it does not delete events
+or any other application data:
 
 ```bash
-pnpm --filter backend exec web-push generate-vapid-keys
+pnpm --filter backend cleanup:notification-data
 ```
 
-Copy the resulting values once into `apps/backend/.env`:
+After confirming the database name and reviewing the dry-run counts, apply the
+cleanup by passing that exact database name:
 
-```dotenv
-WEB_PUSH_VAPID_PUBLIC=<publicKey output>
-WEB_PUSH_VAPID_PRIVATE=<privateKey output>
-WEB_PUSH_CONTACT=mailto:admin@your-domain.com
+```bash
+pnpm --filter backend cleanup:notification-data -- --apply --confirm-db=<database-name>
 ```
 
-The public key is safe for browsers to receive; the private key must remain only
-on the server. Keep the same pair for the life of the deployment. Replacing it
-invalidates existing browser subscriptions, so users must subscribe again.
+`MONGO_URI` must be supplied through the execution environment. The command
+does not load the app's `.env`, does not print the URI, and refuses to modify
+data unless the confirmation name matches the connected database. Remove the
+old `CALLMEBOT_API_KEY`, `WEB_PUSH_VAPID_PUBLIC`, `WEB_PUSH_VAPID_PRIVATE`, and
+`WEB_PUSH_CONTACT` variables from the production environment after deployment.
+The app unregisters its legacy push worker and subscription when a user next
+opens it. Browser-level notification permission cannot be revoked remotely;
+users can remove that permission in their browser's site settings.
 
 ## Token expiration
 
