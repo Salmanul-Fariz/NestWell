@@ -286,14 +286,14 @@ export const ReportsScreen: React.FC = () => {
             </div>
             <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
               {[
-                ['Total lent', totalLent],
-                ['Total borrowed', totalBorrowed],
-                ['Pending', totalPending],
-                ['Settled / offset', totalSettled],
-              ].map(([label, amount]) => (
+                ['Total lent', totalLent, 'text-emerald-600 dark:text-emerald-400'],
+                ['Total borrowed', totalBorrowed, 'text-rose-600 dark:text-rose-400'],
+                ['Pending', totalPending, 'text-amber-600 dark:text-amber-400'],
+                ['Settled / offset', totalSettled, 'text-violet-600 dark:text-violet-400'],
+              ].map(([label, amount, amountColor]) => (
                 <div key={label} className="rounded-lg bg-slate-50 p-3 dark:bg-slate-950/50">
                   <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{label}</p>
-                  <p className="mt-1 text-base font-semibold text-slate-900 dark:text-white">{money(Number(amount))}</p>
+                  <p className={`mt-1 text-base font-semibold ${amountColor}`}>{money(Number(amount))}</p>
                 </div>
               ))}
             </div>
@@ -301,28 +301,6 @@ export const ReportsScreen: React.FC = () => {
               <PartyChart title="Lent by person" type="LEND" color="#0ea5e9" />
               <PartyChart title="Borrowed by person" type="BORROW" color="#f97316" />
             </div>
-            {partyBalances.length ? (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[560px] text-left text-sm">
-                  <thead className="text-xs text-slate-500"><tr>
-                    <th className="px-3 py-2 text-xs font-medium">Person</th>
-                    <th className="px-3 py-2 text-right text-xs font-medium">Balance</th>
-                    <th className="px-3 py-2 text-right text-xs font-medium">Pending</th>
-                    <th className="px-3 py-2 text-right text-xs font-medium">Settled / offset</th>
-                  </tr></thead>
-                  <tbody>{partyBalances.map((party) => (
-                    <tr key={party.id} className="border-t border-slate-100 dark:border-slate-800">
-                      <td className="px-3 py-2.5 text-xs font-medium text-slate-800 dark:text-slate-200">{party.name}</td>
-                      <td className={`px-3 py-2.5 text-right text-xs font-semibold ${party.balance > 0 ? 'text-emerald-600 dark:text-emerald-400' : party.balance < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500'}`}>
-                        {party.balance > 0 ? `Owes you ${money(party.balance)}` : party.balance < 0 ? `You owe ${money(Math.abs(party.balance))}` : 'Settled'}
-                      </td>
-                      <td className="px-3 py-2.5 text-right text-xs text-slate-600 dark:text-slate-300">{money(party.pending)}</td>
-                      <td className="px-3 py-2.5 text-right text-xs text-slate-600 dark:text-slate-300">{money(party.settled)}</td>
-                    </tr>
-                  ))}</tbody>
-                </table>
-              </div>
-            ) : <p className="py-5 text-center text-sm text-slate-500">No lending or borrowing records yet.</p>}
           </section>
         </>
       )}
